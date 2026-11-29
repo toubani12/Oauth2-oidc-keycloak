@@ -40,9 +40,12 @@ async function start(service, extraEnv = {}) {
   child.stderr.pipe(process.stderr);
   processes.push(child);
   let output = '';
+  let startupError;
+  child.once('error', error => { startupError = error; });
   child.stdout.on('data', chunk => { output += chunk; });
 
   for (let attempt = 0; attempt < 150 && child.exitCode === null; attempt++) {
+    if (startupError) throw startupError;
     const port = output.match(/Tomcat started on port (\d+)/)?.[1];
     if (port) return `http://127.0.0.1:${port}`;
     await delay(200);
@@ -68,18 +71,26 @@ try {
     `${order}/api/orders`, `${order}/api/orders/O01`
   ];
 
-  for (const url of [paths[0], paths[2]]) {
+  for (const url of paths) {
     await check(`Sans jeton ${new URL(url).pathname}`, url, 401);
   }
 
   const identities = [
     ['profil ADMIN et USER', token('integration-admin', ['USER', 'ADMIN']), [200, 200, 200, 200]],
-    ['profil USER', token('integration-user', ['USER']), [403, 200, 200, 200]]
+    ['profil USER', token('integration-user', ['USER']), [403, 200, 200, 200]],
+    ['profil ADMIN seul', token('integration-admin-only', ['ADMIN']), [200, 200, 403, 403]],
+    ['autorités étrangères à la realm', token('integration-no-role', [], {
+      scope: 'USER ADMIN',
+      resource_access: { 'ecom-api': { roles: ['USER', 'ADMIN'] } }
+    }), [403, 403, 403, 403]],
+    ['audiences multiples dont ecom-api', token('integration-multi-aud', ['USER'], {
+      aud: ['account', 'ecom-api']
+    }), [403, 200, 200, 200]]
   ];
   for (const [label, jwt, statuses] of identities) {
     for (const [index, url] of paths.entries()) {
       const response = await check(`${label} ${new URL(url).pathname}`, url, statuses[index], jwt);
-      if (index === 3) {
+      if (index === 3 && statuses[index] === 200) {
         const detail = await response.json();
         assert.equal(detail.items[0].name, 'Écran', 'Nom obtenu via OpenFeign');
         assert.equal(detail.total, 2900);
@@ -93,6 +104,8 @@ try {
   const invalidSignature = `${header}.${payload}.${signature[0] === 'A' ? 'B' : 'A'}${signature.slice(1)}`;
   const invalidTokens = [
     ['Jeton expiré', token('integration-admin', ['ADMIN'], { exp: Math.floor(Date.now() / 1000) - 180 })],
+    ['Jeton pas encore valide', token('integration-admin', ['ADMIN'], { nbf: Math.floor(Date.now() / 1000) + 180 })],
+    ['Audience absente', token('integration-admin', ['ADMIN'], { aud: undefined })],
     ['Audience incorrecte', token('integration-admin', ['ADMIN'], { aud: ['autre-api'] })],
     ['Issuer incorrect', token('integration-admin', ['ADMIN'], { iss: `${issuer}/incorrect` })],
     ['Signature invalide', invalidSignature],
@@ -103,6 +116,10 @@ try {
       await check(`${label} ${new URL(url).pathname}`, url, 401, invalid);
     }
   }
+
+  const reader = token('integration-reader', ['USER']);
+  await check('Produit inexistant', `${inventory}/api/products/inconnu`, 404, reader);
+  await check('Commande inexistante', `${order}/api/orders/inconnue`, 404, reader);
 
   for (const url of [paths[0], paths[2]]) {
     for (const [origin, status] of [['http://localhost:4200', 200], ['http://localhost:4300', 403]]) {
