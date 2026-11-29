@@ -1,0 +1,160 @@
+{
+  "info": {
+    "name": "Activité 5 — Partie 1 : flux OAuth 2.0",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Collection de laboratoire. Conserver les valeurs sensibles dans le coffre Postman. Les scripts vérifient les réponses sans enregistrer les jetons."
+  },
+  "variable": [
+    {
+      "key": "issuer",
+      "value": "http://127.0.0.1:8080/realms/enset-realm"
+    },
+    {
+      "key": "public_client_id",
+      "value": "app-test"
+    },
+    {
+      "key": "service_client_id",
+      "value": "app-service"
+    },
+    {
+      "key": "username",
+      "value": "user1"
+    }
+  ],
+  "item": [
+    {
+      "name": "Password Grant",
+      "request": {
+        "method": "POST",
+        "auth": {
+          "type": "noauth"
+        },
+        "url": "{{issuer}}/protocol/openid-connect/token",
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            {
+              "key": "grant_type",
+              "value": "password",
+              "type": "text"
+            },
+            {
+              "key": "client_id",
+              "value": "{{public_client_id}}",
+              "type": "text"
+            },
+            {
+              "key": "username",
+              "value": "{{username}}",
+              "type": "text"
+            },
+            {
+              "key": "password",
+              "value": "{{vault:part1-password}}",
+              "type": "text"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Access Token présent\", () => pm.expect(pm.response.json().access_token).to.be.a(\"string\").and.not.be.empty);",
+              "pm.test(\"Refresh Token présent\", () => pm.expect(pm.response.json().refresh_token).to.be.a(\"string\").and.not.be.empty);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Refresh Grant",
+      "request": {
+        "method": "POST",
+        "auth": {
+          "type": "noauth"
+        },
+        "url": "{{issuer}}/protocol/openid-connect/token",
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            {
+              "key": "grant_type",
+              "value": "refresh_token",
+              "type": "text"
+            },
+            {
+              "key": "client_id",
+              "value": "{{public_client_id}}",
+              "type": "text"
+            },
+            {
+              "key": "refresh_token",
+              "value": "{{vault:part1-refresh-token}}",
+              "type": "text"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Access Token présent\", () => pm.expect(pm.response.json().access_token).to.be.a(\"string\").and.not.be.empty);",
+              "pm.test(\"Refresh Token présent\", () => pm.expect(pm.response.json().refresh_token).to.be.a(\"string\").and.not.be.empty);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Client Credentials",
+      "request": {
+        "method": "POST",
+        "auth": {
+          "type": "noauth"
+        },
+        "url": "{{issuer}}/protocol/openid-connect/token",
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            {
+              "key": "grant_type",
+              "value": "client_credentials",
+              "type": "text"
+            },
+            {
+              "key": "client_id",
+              "value": "{{service_client_id}}",
+              "type": "text"
+            },
+            {
+              "key": "client_secret",
+              "value": "{{vault:part1-client-secret}}",
+              "type": "text"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Access Token présent\", () => pm.expect(pm.response.json().access_token).to.be.a(\"string\").and.not.be.empty);"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
