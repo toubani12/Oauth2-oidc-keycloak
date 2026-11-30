@@ -1,0 +1,38 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: part2-microservices/backend/*/pom.xml
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: part2-microservices/frontend/ecom-app/package-lock.json
+
+      - name: Compile and test Inventory
+        run: mvn --batch-mode --no-transfer-progress -f part2-microservices/backend/inventory-service/pom.xml clean verify
+
+      - name: Compile and test Order
+        run: mvn --batch-mode --no-transfer-progress -f part2-microservices/backend/order-service/pom.xml clean verify
+
+      - name: Run HTTP integration tests
+        run: node part2-microservices/tests/api-integration.mjs
+
+      - name: Build Angular
+        working-directory: part2-microservices/frontend/ecom-app
+        run: npm ci --no-audit --no-fund && npm run build
